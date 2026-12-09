@@ -25,8 +25,9 @@ import {
   VOICE_PROVIDER_LABELS,
   VOICE_PROVIDERS,
 } from "@promo/shared";
-import { useEffect, useState, type SubmitEvent } from "react";
+import { useEffect, useMemo, useState, type SubmitEvent } from "react";
 import { api } from "../api";
+import { FloatingDirtyBar } from "../components/FloatingDirtyBar";
 
 const HW: HardwareAcceleration[] = [
   "None",
@@ -51,10 +52,16 @@ function usesPiper(provider: VoiceProvider): boolean {
   return provider === "auto" || provider === "piper";
 }
 
+function cloneSettings(value: AppSettings): AppSettings {
+  return JSON.parse(JSON.stringify(value)) as AppSettings;
+}
+
 export function SettingsPage() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [baseline, setBaseline] = useState<AppSettings | null>(null);
   const [message, setMessage] = useState<string>("");
   const [error, setError] = useState<string>("");
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [validating, setValidating] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -62,29 +69,58 @@ export function SettingsPage() {
     null,
   );
 
+  const dirty = useMemo(() => {
+    if (!settings || !baseline) return false;
+
+    return JSON.stringify(settings) !== JSON.stringify(baseline);
+  }, [settings, baseline]);
+
   useEffect(() => {
     api
       .getSettings()
-      .then(setSettings)
+      .then((next) => {
+        const copy = cloneSettings(next);
+        setSettings(copy);
+        setBaseline(cloneSettings(copy));
+      })
       .catch((e) => setError(String(e.message || e)));
   }, []);
 
-  async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
-    e.preventDefault();
+  useEffect(() => {
+    if (dirty) setMessage("");
+  }, [dirty]);
+
+  function discard() {
+    if (!baseline) return;
+
+    setSettings(cloneSettings(baseline));
+    setSaveError(null);
+    setValidation(null);
+  }
+
+  async function save() {
     if (!settings) return;
 
     setSaving(true);
     setMessage("");
     setError("");
+    setSaveError(null);
     try {
       const saved = await api.saveSettings(settings);
-      setSettings(saved);
+      const next = cloneSettings(saved);
+      setSettings(next);
+      setBaseline(cloneSettings(next));
       setMessage("Settings saved.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setSaveError(err instanceof Error ? err.message : String(err));
     } finally {
       setSaving(false);
     }
+  }
+
+  async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
+    e.preventDefault();
+    await save();
   }
 
   async function onValidate() {
@@ -119,8 +155,10 @@ export function SettingsPage() {
     setError("");
     setValidation(null);
     try {
-      const next = await api.resetSettings();
+      const next = cloneSettings(await api.resetSettings());
       setSettings(next);
+      setBaseline(cloneSettings(next));
+      setSaveError(null);
       setMessage("Settings reset to defaults.");
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -165,7 +203,10 @@ export function SettingsPage() {
   }
 
   return (
-    <form className="panel settings-page" onSubmit={onSubmit}>
+    <form
+      className={`panel settings-page${dirty || saveError ? " pb-24" : ""}`}
+      onSubmit={onSubmit}
+    >
       <h1>Settings</h1>
       <p className="muted">
         Stored in <code>config/settings.json</code>. Port, cache, config path,
@@ -700,9 +741,6 @@ export function SettingsPage() {
       </section>
 
       <div className="row">
-        <button type="submit" disabled={saving || validating || resetting}>
-          {saving ? "Saving…" : "Save settings"}
-        </button>
         <button
           type="button"
           className="secondary"
@@ -727,6 +765,18 @@ export function SettingsPage() {
         )}
         {error && <span className="error">{error}</span>}
       </div>
+
+      <FloatingDirtyBar
+        dirty={dirty}
+        busy={saving}
+        error={saveError}
+        label="Unsaved changes"
+        saveLabel="Save settings"
+        discardLabel="Discard"
+        onSave={() => void save()}
+        onDiscard={discard}
+        onClearError={() => setSaveError(null)}
+      />
 
       {validation && (
         <section>

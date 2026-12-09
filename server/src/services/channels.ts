@@ -871,7 +871,10 @@ export function getFontFile(): string {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const candidates = [
     path.resolve(here, "../../../assets/fonts/NotoSans-Regular.ttf"),
+    // esbuild bundle lives at server/dist/index.js
+    path.resolve(here, "../../assets/fonts/NotoSans-Regular.ttf"),
     path.resolve(process.cwd(), "assets/fonts/NotoSans-Regular.ttf"),
+    "/usr/share/fonts/noto/NotoSans-Regular.ttf",
     "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "C:\\Windows\\Fonts\\arial.ttf",

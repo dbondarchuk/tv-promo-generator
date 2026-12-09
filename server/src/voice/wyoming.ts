@@ -397,7 +397,10 @@ async function withSocket<T>(
       );
     });
 
-    socket.on("data", (d) => reader.push(d));
+    socket.on("data", (d) => {
+      reader.push(typeof d === "string" ? Buffer.from(d) : d);
+    });
+
     socket.on("error", (err) => {
       clearTimeout(timer);
       reject(err);

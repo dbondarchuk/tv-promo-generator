@@ -281,8 +281,9 @@ Compose also accepts host path overrides: `MEDIA_PATH`, `PROMO_PATH`, `ETV_CONFI
 
 Hardware tips:
 
-- **VAAPI / QSV** — uncomment `/dev/dri` in compose and set Hardware acceleration in Settings
-- **NVENC** — uncomment the NVIDIA device reservation
+- **VAAPI / QSV** — the image includes Intel iHD, legacy i965, AMD and Nouveau Gallium, and Intel oneVPL on amd64. Uncomment `/dev/dri` in compose and set Hardware acceleration in Settings
+- **NVENC** — ffmpeg includes `h264_nvenc` and `hevc_nvenc`. On the host, install the NVIDIA driver and nvidia-container-toolkit, then uncomment the NVIDIA device reservation in compose
+- **AMF, VideoToolbox** — not in this Linux image. AMF is Windows, and VideoToolbox is macOS
 
 UI + API are served together on port **5174**.
 

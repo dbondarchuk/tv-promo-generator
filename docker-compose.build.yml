@@ -12,6 +12,7 @@ services:
       CACHE_PATH: /data/cache
       CONFIG_PATH: /data/config
       TIME_ZONE: ${TIME_ZONE:-America/New_York}
+      # Optional. Leave unset to let libva pick iHD, i965, radeonsi, or nouveau.
       # LIBVA_DRIVER_NAME: iHD
     volumes:
       - ${MEDIA_PATH:-./media}:/library:ro
@@ -20,9 +21,18 @@ services:
       - ${CONFIG_PATH:-./config}:/data/config
       - ${CACHE_PATH:-./cache}:/data/cache
       - ${ETV_CONFIG_PATH:-./etv-config}:/etv-config
+    # Vaapi / Qsv (Intel/AMD) — uncomment when using hardware encode:
     # devices:
     #   - /dev/dri:/dev/dri
     # group_add:
     #   - video
     #   - render
+    # NVENC. The host needs the NVIDIA driver and nvidia-container-toolkit.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
     restart: unless-stopped

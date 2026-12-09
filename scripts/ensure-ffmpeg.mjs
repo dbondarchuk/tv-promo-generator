@@ -154,12 +154,13 @@ function downloadSpec() {
     };
   }
 
-  if (process.platform === "darwin") {
-    // Evermeet only ships x86_64; Apple Silicon can still run via Rosetta or Homebrew.
+  if (process.platform === "darwin" && (arch === "arm64" || arch === "x64")) {
+    // evermeet.cx/getrelease returns 410. Martin Riedl publishes signed static zips.
+    const buildArch = arch === "arm64" ? "arm64" : "amd64";
     return {
-      url: "https://evermeet.cx/ffmpeg/getrelease/zip",
+      url: `https://ffmpeg.martin-riedl.de/redirect/latest/macos/${buildArch}/release/ffmpeg.zip`,
       archiveName: "ffmpeg-macos.zip",
-      probeUrl: "https://evermeet.cx/ffmpeg/getrelease/ffprobe/zip",
+      probeUrl: `https://ffmpeg.martin-riedl.de/redirect/latest/macos/${buildArch}/release/ffprobe.zip`,
       probeArchiveName: "ffprobe-macos.zip",
     };
   }

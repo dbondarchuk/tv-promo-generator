@@ -12,7 +12,7 @@ services:
       CONFIG_PATH: /data/config
       # Fallback when Settings → timezone is empty
       TIME_ZONE: ${TIME_ZONE:-America/New_York}
-      # Optional for Intel VAAPI:
+      # Optional. Leave unset to let libva pick iHD, i965, radeonsi, or nouveau.
       # LIBVA_DRIVER_NAME: iHD
     volumes:
       # Host media library → container /library (Settings → Library path = /library)
@@ -31,7 +31,7 @@ services:
     # group_add:
     #   - video
     #   - render
-    # NVIDIA NVENC:
+    # NVENC. The host needs the NVIDIA driver and nvidia-container-toolkit.
     # deploy:
     #   resources:
     #     reservations:

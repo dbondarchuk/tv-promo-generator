@@ -13,8 +13,26 @@ const exe = process.platform === "win32" ? ".exe" : "";
 
 function projectRoot(): string {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  // server/src/ffmpeg -> repo root (dev) or server/dist/ffmpeg -> repo root (built)
-  return path.resolve(here, "../../..");
+  // server/src/ffmpeg and server/dist/ffmpeg are three levels down.
+  // The esbuild bundle is server/dist/index.js, two levels down.
+  const candidates = [
+    path.resolve(here, "../../.."),
+    path.resolve(here, "../.."),
+  ];
+
+  for (const root of candidates) {
+    const pkgPath = path.join(root, "package.json");
+    if (!fs.existsSync(pkgPath)) continue;
+
+    try {
+      const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+      if (pkg.name === "tv-promo-generator") return root;
+    } catch {
+      // try the next candidate
+    }
+  }
+
+  return candidates[0]!;
 }
 
 function toolsBin(name: "ffmpeg" | "ffprobe"): string {

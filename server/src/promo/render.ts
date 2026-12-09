@@ -260,15 +260,15 @@ function buildFilterScript(
       const start = window.start.toFixed(3);
       const end = window.end.toFixed(3);
 
-      // Last item: fade out over the same window used for panel transitions.
-      const isLast = i === itemCount - 1;
-      const fadeDur = isLast
-        ? Math.min(TRANSITION_SECONDS, Math.max(0, window.end - window.start))
-        : 0;
-
+      // Fade in and out on every part, matching the panel transition.
+      // A short gate (voice-over ate most of the phase) splits the window
+      // so the two fades do not overlap.
+      const span = window.end - window.start;
+      const fadeDur = Math.min(TRANSITION_SECONDS, span / 2);
       const fadeFilter =
         fadeDur > 0.05
-          ? `afade=t=out:st=${(window.end - fadeDur).toFixed(3)}:d=${fadeDur.toFixed(3)},`
+          ? `afade=t=in:st=${start}:d=${fadeDur.toFixed(3)},` +
+            `afade=t=out:st=${(window.end - fadeDur).toFixed(3)}:d=${fadeDur.toFixed(3)},`
           : "";
 
       lines.push(
