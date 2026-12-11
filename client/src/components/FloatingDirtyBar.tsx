@@ -39,9 +39,8 @@ export function FloatingDirtyBar({
     >
       <div
         className={cn(
-          "pointer-events-auto w-full max-w-xl animate-rise overflow-hidden border border-border bg-card/95 shadow-lg backdrop-blur-xl",
+          "pointer-events-auto w-full max-w-xl animate-rise overflow-hidden border border-border bg-card shadow-lg",
           error ? "rounded-2xl" : "rounded-full",
-          "dark:bg-[oklch(0.18_0.01_95/0.97)]",
         )}
       >
         {error ? (

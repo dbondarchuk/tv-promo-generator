@@ -19,7 +19,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="ambient-bg min-h-svh md:grid md:h-svh md:grid-cols-[260px_1fr] md:overflow-hidden">
-      <aside className="hidden h-svh flex-col border-r border-border/70 bg-sidebar/90 text-sidebar-foreground backdrop-blur-xl md:flex">
+      <aside className="hidden h-svh flex-col border-r border-border bg-sidebar text-sidebar-foreground md:flex">
         <div className="animate-slide shrink-0 px-5 py-6">
           <div className="flex items-center gap-3">
             <BrandMark />
@@ -27,7 +27,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <div className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
                 ErsatzTV
               </div>
-              <div className="text-lg font-semibold tracking-tight">
+              <div className="font-display text-lg font-normal tracking-[-0.01em]">
                 Promo Generator
               </div>
             </div>
@@ -43,10 +43,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 to={item.to}
                 className={({ isActive }) =>
                   cn(
-                    "group flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm transition-all duration-[var(--dur-base)]",
+                    "group flex items-center gap-2.5 rounded-sm px-3 py-2.5 text-sm transition-colors duration-[var(--dur-fast)]",
                     isActive
-                      ? "bg-primary text-primary-foreground shadow-sm"
-                      : "hover:bg-accent/80",
+                      ? "bg-fill-selected text-foreground"
+                      : "hover:bg-fill-hover",
                   )
                 }
               >
@@ -57,10 +57,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           })}
         </nav>
 
-        <div className="shrink-0 border-t border-border/70 p-4">
+        <div className="shrink-0 border-t border-border p-4">
           <button
             type="button"
-            className="inline-flex size-10 items-center justify-center rounded-lg border border-solid border-border bg-background/70 p-0 text-foreground shadow-none"
+            className="inline-flex size-10 items-center justify-center rounded-sm border border-solid border-border bg-transparent p-0 text-foreground shadow-none hover:bg-fill-hover"
             onClick={onToggleTheme}
             aria-label="Toggle theme"
           >
@@ -74,14 +74,14 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-h-svh min-w-0 flex-col md:h-svh md:min-h-0 md:overflow-y-auto">
-        <header className="flex items-center justify-between border-b border-border/70 bg-background/60 px-4 py-3 backdrop-blur-xl md:hidden">
+        <header className="flex items-center justify-between border-b border-border bg-background px-4 py-3 md:hidden">
           <div className="flex items-center gap-2 font-semibold">
             <BrandMark size="sm" className="rounded-lg" />
             Promo Generator
           </div>
           <button
             type="button"
-            className="inline-flex size-10 items-center justify-center rounded-lg border border-solid border-border bg-background/70 p-0 text-foreground shadow-none"
+            className="inline-flex size-10 items-center justify-center rounded-sm border border-solid border-border bg-transparent p-0 text-foreground shadow-none hover:bg-fill-hover"
             onClick={onToggleTheme}
             aria-label="Toggle theme"
           >
@@ -93,7 +93,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         </header>
 
-        <div className="flex gap-2 overflow-x-auto border-b border-border/70 px-3 py-2 md:hidden">
+        <div className="flex gap-2 overflow-x-auto border-b border-border px-3 py-2 md:hidden">
           {nav.map((item) => {
             const Icon = item.icon;
             return (
@@ -102,10 +102,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                 to={item.to}
                 className={({ isActive }) =>
                   cn(
-                    "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition-colors",
+                    "inline-flex items-center gap-1.5 whitespace-nowrap rounded-sm px-3 py-1.5 text-sm transition-colors",
                     isActive
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-secondary/80",
+                      ? "bg-fill-selected text-foreground"
+                      : "bg-fill hover:bg-fill-hover",
                   )
                 }
               >
