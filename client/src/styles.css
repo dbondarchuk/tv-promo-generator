@@ -31,6 +31,11 @@
   --color-fill: var(--fill-muted);
   --color-fill-hover: var(--fill-hover);
   --color-fill-selected: var(--fill-selected);
+  --color-inverse: var(--inverse);
+  --color-inverse-foreground: var(--inverse-foreground);
+  --color-inverse-muted: var(--inverse-muted);
+  --color-inverse-hover: var(--inverse-hover);
+  --shadow-overlay: var(--elevation-overlay);
   --radius-sm: 10px;
   --radius-md: 12px;
   --radius-lg: 16px;
@@ -74,6 +79,13 @@
     --fill-muted: #171717;
     --fill-hover: #1a1a1a;
     --fill-selected: #1f1f1f;
+    --inverse: #1f1f1f;
+    --inverse-foreground: #ededed;
+    --inverse-muted: #b5b5b5;
+    --inverse-hover: #2e2e2e;
+    --inverse-border: #333333;
+    --elevation-overlay:
+      0 2px 4px rgb(0 0 0 / 0.4), 0 16px 40px -8px rgb(0 0 0 / 0.7);
     --bg: var(--background);
     --panel: var(--card);
     --panel-2: var(--secondary);
@@ -107,6 +119,13 @@
     --fill-muted: #f2f2f2;
     --fill-hover: #eeeeee;
     --fill-selected: #ebebeb;
+    --inverse: #111111;
+    --inverse-foreground: #fafafa;
+    --inverse-muted: #b5b5b5;
+    --inverse-hover: #262626;
+    --inverse-border: transparent;
+    --elevation-overlay:
+      0 2px 4px rgb(31 29 27 / 0.06), 0 16px 40px -8px rgb(31 29 27 / 0.2);
   }
 
   * {
@@ -217,6 +236,38 @@
       opacity: 1;
       translate: 0 0;
     }
+  }
+
+  /* Busy labels stay readable while a band of light runs through them. */
+  @keyframes text-shimmer {
+    from {
+      mask-position: 100% 0;
+    }
+    to {
+      mask-position: 0 0;
+    }
+  }
+
+  .animate-text-shimmer {
+    mask-image: linear-gradient(90deg, #0006 0 35%, #000 50%, #0006 65% 100%);
+    mask-size: 300% 100%;
+    animation: text-shimmer 1.6s linear infinite;
+  }
+
+  @keyframes bloom {
+    0% {
+      opacity: 0;
+    }
+    30% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+
+  .animate-bloom {
+    animation: bloom 1.4s ease-out forwards;
   }
 
   .animate-rise {
@@ -972,6 +1023,8 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-rise,
   .animate-slide,
+  .animate-bloom,
+  .animate-text-shimmer,
   .stagger > * {
     animation: none !important;
   }
