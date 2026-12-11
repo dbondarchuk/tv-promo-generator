@@ -721,10 +721,19 @@ export function createLiveRouter(getSettings: () => AppSettings): Router {
   router.get("/:channelNumber/promo.ts", async (req, res) => {
     const channelNumber = decodeURIComponent(req.params.channelNumber);
     const settings = getSettings();
-    log.info("live promo open", { channelNumber, container: "mpegts" });
+    const waitForComplete =
+      req.query.preview === "1" || req.query.preview === "true";
+
+    log.info("live promo open", {
+      channelNumber,
+      container: "mpegts",
+      preview: waitForComplete,
+    });
 
     try {
-      await serveLiveMpegTs(settings, channelNumber, res);
+      await serveLiveMpegTs(settings, channelNumber, res, {
+        waitForComplete,
+      });
     } catch (err) {
       await handleLiveError(channelNumber, "mpegts", res, err);
     }

@@ -6,12 +6,12 @@ const STASH_KB = 3072;
 const MAX_RECOVERIES = 2;
 
 /**
- * Click-to-start live MPEG-TS preview (`promo.ts` — same URL ETV uses).
+ * Click-to-start live MPEG-TS preview (`promo.ts` — same encode as ETV).
  * Avoids auto-starting an ffmpeg encode for every channel card.
  *
- * Progressive pump stays open for the whole encode: `lazyLoad` must stay off
- * or mpegts.js aborts the HTTP body after the first stash and the next buffer
- * underrun leaves MSE in a permanent `appendBuffer` / media.error state.
+ * Uses `?preview=1` so the server waits for the encode to finish and serves a
+ * Content-Length VOD response. Progressive mid-encode playback was racing a
+ * too-small prebuffer (~6s at 4 Mbps) and stalling around that mark.
  */
 export function LivePromoPreview(props: { src: string; channelLabel: string }) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -68,22 +68,21 @@ export function LivePromoPreview(props: { src: string; channelLabel: string }) {
     }
 
     // Workers reject relative URLs — resolve against the page origin.
-    const url = new URL(props.src, window.location.href).href;
+    const url = new URL(props.src, window.location.href);
+    url.searchParams.set("preview", "1");
 
     const player = mpegts.createPlayer(
       {
         type: "mse",
-        // Progressive growing file that eventually EOF's — not a live edge.
-        // isLive + lazyLoad aborts the pump mid-encode and panics MSE.
+        // Server waits for encode EOF then sends Content-Length — treat as VOD.
         isLive: false,
-        url,
+        url: url.href,
       },
       {
         enableWorker: true,
         enableStashBuffer: true,
         stashInitialSize: STASH_KB,
-        // Keep the HTTP body open while ffmpeg is still appending packets.
-        lazyLoad: false,
+        lazyLoad: true,
         autoCleanupSourceBuffer: true,
         fixAudioTimestampGap: true,
       },
@@ -198,7 +197,7 @@ export function LivePromoPreview(props: { src: string; channelLabel: string }) {
       <div className="row">
         <div className="row flex-1">
           <span className="muted small">Live preview</span>
-          {starting && <span className="badge gen">Starting encode…</span>}
+          {starting && <span className="badge gen">Encoding preview…</span>}
           {recovering && <span className="badge warn">Reconnecting…</span>}
         </div>
         <button

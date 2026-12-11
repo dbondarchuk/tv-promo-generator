@@ -29,14 +29,29 @@ const TS_PACKET = 188;
  * While ffmpeg is still writing, hold back the last N bytes so we never serve
  * a torn PES/AAC frame at the growing edge.
  */
-const GROWING_TRAIL_BYTES = 256 * 1024;
+const GROWING_TRAIL_BYTES = 512 * 1024;
 /**
- * Hold first byte until we have this much TS (or encode finishes). Gives ETV's
- * -readrate 1.0 a head start so the playhead does not catch a slow encode at
- * the item-2→3 transition (~18s). ~2.2 Mbps AAC+H264 ≈ 275 KB/s → 3 MB ≈ 11s.
+ * Seconds of muxed media to hold before the first byte. Must scale with the
+ * configured bitrate — a fixed 3 MB was only ~6s at the default 4 Mbps, so the
+ * playhead hit the encode edge and stalled.
  */
-const PREBUFFER_BYTES = 3 * 1024 * 1024;
+const PREBUFFER_SECONDS = 20;
+const PREBUFFER_MIN_BYTES = 6 * 1024 * 1024;
+const PREBUFFER_MAX_BYTES = 48 * 1024 * 1024;
 const LIVE_CONTAINER = "mpegts" as const;
+
+/** Approximate MPEG-TS bytes for N seconds at the configured A/V bitrates. */
+function bytesForSeconds(settings: AppSettings, seconds: number): number {
+  const kbps = Math.max(
+    500,
+    (settings.videoBitrate || 4000) + (settings.audioBitrate || 192),
+  );
+
+  // ~15% TS/PES overhead on top of elementary bitrates.
+  const bytes = Math.ceil(((kbps * 1000 * seconds) / 8) * 1.15);
+
+  return Math.min(PREBUFFER_MAX_BYTES, Math.max(PREBUFFER_MIN_BYTES, bytes));
+}
 
 interface LiveSession {
   key: string;
@@ -371,32 +386,47 @@ async function ensureSession(
 /**
  * Continuous MPEG-TS for ETV Remote Stream and Channels UI (mpegts.js).
  *
- * Progressive pump (on-the-fly): short prebuffer, then whole 188-byte packets
- * with a trailing hold-back while encoding. When the encode finishes we send
- * the remaining bytes and **close immediately** — withholding EOF makes ETV
- * SeekAndWorkAhead (and troubleshooting) sit until ffmpeg stall (~0.4x), even
- * when our encode is 2x+. Pair with YAML/DB `is_live: true` for realtime air.
+ * Progressive pump (on-the-fly): bitrate-scaled prebuffer, then whole 188-byte
+ * packets with a trailing hold-back while encoding. When the encode finishes we
+ * send the remaining bytes and **close immediately** — withholding EOF makes
+ * ETV SeekAndWorkAhead (and troubleshooting) sit until ffmpeg stall (~0.4x),
+ * even when our encode is 2x+. Pair with YAML/DB `is_live: true` for realtime
+ * air.
+ *
+ * UI preview (`waitForComplete`) holds until the encode finishes so mpegts.js
+ * gets a Content-Length VOD response and cannot race the growing edge.
  */
 export async function serveLiveMpegTs(
   settings: AppSettings,
   channelNumber: string,
   res: Response,
+  opts: { waitForComplete?: boolean } = {},
 ): Promise<void> {
   const key = sessionKey(channelNumber);
   const session = await ensureSession(settings, channelNumber);
   touchAccess(session);
   session.tsReaders += 1;
 
+  const waitForComplete = Boolean(opts.waitForComplete);
+  const prebufferTarget = waitForComplete
+    ? bytesForSeconds(
+        settings,
+        Math.max(session.totalSeconds || PREBUFFER_SECONDS, PREBUFFER_SECONDS),
+      )
+    : bytesForSeconds(settings, PREBUFFER_SECONDS);
+
   if (session.jobId && jobQueue) {
     jobQueue.logLiveStream(
       session.jobId,
       "info",
-      `MPEG-TS pump · encode ${session.encodeDone ? "done" : "running"}`,
+      `MPEG-TS pump · encode ${session.encodeDone ? "done" : "running"}` +
+        `${waitForComplete ? " · wait complete" : ""}` +
+        ` · prebuffer target ${prebufferTarget} bytes`,
     );
   }
 
   // Prebuffer so realtime playback does not underrun on a sub-1x encode.
-  const startDeadline = Date.now() + 180_000;
+  const startDeadline = Date.now() + (waitForComplete ? 300_000 : 180_000);
   let readyBytes = 0;
   while (!res.writableEnded && !res.destroyed) {
     if (session.exitError) throw new Error(session.exitError);
@@ -417,10 +447,15 @@ export async function serveLiveMpegTs(
       break;
     }
 
-    if (readyBytes >= PREBUFFER_BYTES) break;
+    // Preview wants the finished file; air path releases after ~20s of media.
+    if (!waitForComplete && readyBytes >= prebufferTarget) break;
 
     if (Date.now() > startDeadline) {
-      throw new Error("Timed out waiting for MPEG-TS prebuffer");
+      throw new Error(
+        waitForComplete
+          ? "Timed out waiting for live encode to finish"
+          : "Timed out waiting for MPEG-TS prebuffer",
+      );
     }
 
     await sleep(PUMP_POLL_MS);
