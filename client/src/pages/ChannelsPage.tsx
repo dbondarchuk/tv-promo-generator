@@ -17,6 +17,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api";
 import { GraphicsOverlayPreview } from "../components/GraphicsOverlayPreview";
 import { LivePromoPreview } from "../components/LivePromoPreview";
+import { Switch } from "../components/ui";
 
 const DEFAULT_PUSH_FILLERS: Record<FillerPlacement, boolean> = {
   pre: true,
@@ -991,21 +992,16 @@ export function ChannelsPage() {
               <section className="channel-section">
                 <div className="channel-section-head">
                   <h3>Overlay</h3>
-                  <label
-                    className="switch"
+                  <Switch
+                    checked={ch.graphicsEnabled}
                     title="Now/Mid/Next overlays (Push Graphics to apply)"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={ch.graphicsEnabled}
-                      onChange={(e) =>
-                        void patchChannel(ch.number, {
-                          graphicsEnabled: e.target.checked,
-                        })
-                      }
-                    />
-                    <span className="switch-track" aria-hidden />
-                  </label>
+                    aria-label="Toggle overlay graphics"
+                    onCheckedChange={(checked) =>
+                      void patchChannel(ch.number, {
+                        graphicsEnabled: checked,
+                      })
+                    }
+                  />
                 </div>
                 <GraphicsOverlayPreview
                   channelNumber={ch.number}
@@ -1040,21 +1036,16 @@ export function ChannelsPage() {
                     </div>
                   </div>
 
-                  <label
-                    className="switch"
+                  <Switch
+                    checked={ch.enabled}
                     title="Enable promo video for this channel"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={ch.enabled}
-                      onChange={(e) =>
-                        void patchChannel(ch.number, {
-                          enabled: e.target.checked,
-                        })
-                      }
-                    />
-                    <span className="switch-track" aria-hidden />
-                  </label>
+                    aria-label="Toggle promo video"
+                    onCheckedChange={(checked) =>
+                      void patchChannel(ch.number, {
+                        enabled: checked,
+                      })
+                    }
+                  />
                 </div>
 
                 {fileMode && ch.nextRegenAt && (

@@ -1,3 +1,4 @@
+import { cn } from "@/lib/cn";
 import type {
   AppSettings,
   GraphicsImageSource,
@@ -25,9 +26,20 @@ import {
   VOICE_PROVIDER_LABELS,
   VOICE_PROVIDERS,
 } from "@promo/shared";
-import { useEffect, useMemo, useState, type SubmitEvent } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { FloatingDirtyBar } from "../components/FloatingDirtyBar";
+import {
+  Button,
+  Card,
+  CardBody,
+  CardHeader,
+  Field,
+  Input,
+  PageHeader,
+  SelectField,
+  SwitchRow,
+} from "../components/ui";
 
 const HW: HardwareAcceleration[] = [
   "None",
@@ -98,6 +110,11 @@ export function SettingsPage() {
     setValidation(null);
   }
 
+  function patch<K extends keyof AppSettings>(key: K, value: AppSettings[K]) {
+    setSettings((prev) => (prev ? { ...prev, [key]: value } : prev));
+    setValidation(null);
+  }
+
   async function save() {
     if (!settings) return;
 
@@ -116,11 +133,6 @@ export function SettingsPage() {
     } finally {
       setSaving(false);
     }
-  }
-
-  async function onSubmit(e: SubmitEvent<HTMLFormElement>) {
-    e.preventDefault();
-    await save();
   }
 
   async function onValidate() {
@@ -168,603 +180,533 @@ export function SettingsPage() {
   }
 
   if (!settings) {
-    return <div className="panel">{error || "Loading settings…"}</div>;
+    return (
+      <p className="text-sm text-muted-foreground">
+        {error || "Loading settings…"}
+      </p>
+    );
   }
 
-  function field<K extends keyof AppSettings>(
+  function textField<K extends keyof AppSettings>(
     key: K,
     label: string,
-    type: string = "text",
-    placeholder?: string,
+    opts?: { type?: string; placeholder?: string },
   ) {
     return (
-      <label>
-        {label}
-        <input
-          type={type}
+      <Field label={label}>
+        <Input
+          type={opts?.type ?? "text"}
           value={String(settings![key] ?? "")}
-          placeholder={placeholder}
+          placeholder={opts?.placeholder}
           onChange={(e) => {
             const raw = e.target.value;
             const value =
-              type === "number"
-                ? Number(raw)
-                : type === "checkbox"
-                  ? e.target.checked
-                  : raw;
+              opts?.type === "number" ? Number(raw) : (raw as AppSettings[K]);
 
-            setSettings({ ...settings!, [key]: value as AppSettings[K] });
-            setValidation(null);
+            patch(key, value as AppSettings[K]);
           }}
-          checked={type === "checkbox" ? Boolean(settings![key]) : undefined}
         />
-      </label>
+      </Field>
     );
   }
 
   return (
-    <form
-      className={`panel settings-page${dirty || saveError ? " pb-24" : ""}`}
-      onSubmit={onSubmit}
-    >
-      <h1>Settings</h1>
-      <p className="muted">
-        Stored in <code>config/settings.json</code>. Port, cache, config path,
-        log level, and ffmpeg are set via environment only. Leave timezone empty
-        to use <code>TIME_ZONE</code> / <code>TZ</code>.
-      </p>
-
-      <section>
-        <h2>ErsatzTV</h2>
-        <div className="settings-grid">
-          {field("etvUrl", "ErsatzTV URL")}
-          {field("etvApiKey", "API key (X-Etv-Api-Key)")}
-          {field("etvDatabase", "ersatztv.sqlite3 path")}
-          {field("libraryPath", "Library path (local mount)")}
-          {field("etvPathPrefix", "ErsatzTV path prefix to rewrite")}
-          <label>
-            Promo delivery
-            <select
-              value={settings.promoDeliveryMode ?? "remote-stream"}
-              onChange={(e) => {
-                setSettings({
-                  ...settings,
-                  promoDeliveryMode: e.target.value as PromoDeliveryMode,
-                });
-
-                setValidation(null);
-              }}
-            >
-              {PROMO_DELIVERY_MODES.map((mode) => (
-                <option key={mode} value={mode}>
-                  {PROMO_DELIVERY_MODE_LABELS[mode]}
-                </option>
-              ))}
-            </select>
-          </label>
-          {field(
-            "outputPath",
-            settings.promoDeliveryMode === "file"
-              ? "Output path (this app writes MP4 here)"
-              : "Output path (this app writes YAML here)",
-            "text",
-            "/data/output",
-          )}
-          {field(
-            "etvLibraryPath",
-            "ErsatzTV library path (same folder as ETV sees it)",
-            "text",
-            "/media/videos/promos",
-          )}
-          {settings.promoDeliveryMode !== "file" &&
-            field(
-              "etvOnDemandBaseUrl",
-              "On-demand base URL (this app, as ETV reaches it)",
-              "text",
-              "http://tv-promo-generator:5174",
-            )}
-          {field("regenLeadMinutes", "Regen lead time (minutes)", "number")}
-          {field("timeZone", "Display timezone (IANA, e.g. America/New_York)")}
-          {field(
-            "etvConfigPath",
-            "ErsatzTV config path (templates/graphics-elements)",
-            "text",
-            "/root/.local/share/ersatztv",
-          )}
-        </div>
-        <p className="muted">
-          {settings.promoDeliveryMode === "file" ? (
-            <>
-              <strong>File</strong> mode bakes <code>next-items.mp4</code> under{" "}
-              <strong>Output path</strong> and Push registers an Other Videos
-              library at <strong>ErsatzTV library path</strong>. Generate on the
-              Channels page (or the scheduler) before Push.
-            </>
-          ) : (
-            <>
-              <strong>Remote Stream</strong> mode writes{" "}
-              <code>next-items.yml</code> under <strong>Output path</strong> and
-              registers a Remote Streams library at{" "}
-              <strong>ErsatzTV library path</strong>. On-demand base URL
-              example: <code>http://tv-promo-generator:5174</code> → live{" "}
-              <code>/live/{"{channel}"}/promo.ts</code> (
-              <code>is_live: true</code>; same URL for UI preview).
-            </>
-          )}
-        </p>
-      </section>
-
-      <section>
-        <h2>Encoding</h2>
-        <div className="settings-grid">
-          <label>
-            Hardware acceleration
-            <select
-              value={settings.hardwareAcceleration}
-              onChange={(e) => {
-                setSettings({
-                  ...settings,
-                  hardwareAcceleration: e.target.value as HardwareAcceleration,
-                });
-
-                setValidation(null);
-              }}
-            >
-              {HW.map((h) => (
-                <option key={h} value={h}>
-                  {h}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Video codec
-            <select
-              value={settings.videoCodec}
-              onChange={(e) => {
-                setSettings({
-                  ...settings,
-                  videoCodec: e.target.value as VideoCodec,
-                });
-
-                setValidation(null);
-              }}
-            >
-              {CODECS.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
-          {field("resolution", "Resolution (e.g. 1920x1080)")}
-          {field("videoBitrate", "Video bitrate (kbps)", "number")}
-          {field("audioBitrate", "Audio bitrate (kbps)", "number")}
-          {field("videoPreset", "Video preset")}
-          {field("videoProfile", "Video profile")}
-          {field("vaapiDevice", "VAAPI device")}
-          <label>
-            VAAPI driver
-            <select
-              value={settings.vaapiDriver}
-              onChange={(e) => {
-                setSettings({
-                  ...settings,
-                  vaapiDriver: e.target.value as VaapiDriver,
-                });
-
-                setValidation(null);
-              }}
-            >
-              {DRIVERS.map((d) => (
-                <option key={d} value={d}>
-                  {d}
-                </option>
-              ))}
-            </select>
-          </label>
-          {field("vaapiDisplay", "VAAPI display")}
-        </div>
-      </section>
-
-      <section>
-        <h2>Promo video</h2>
-        <div className="settings-grid">
-          <label>
-            Items in promo
-            <select
-              value={settings.promoItemCount ?? 3}
-              onChange={(e) => {
-                setSettings({
-                  ...settings,
-                  promoItemCount: Number(e.target.value) as PromoItemCount,
-                });
-
-                setValidation(null);
-              }}
-            >
-              {PROMO_ITEM_COUNTS.map((n) => (
-                <option key={n} value={n}>
-                  {n} item{n === 1 ? "" : "s"} ({n * 10}s)
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Lower-third width
-            <select
-              value={settings.lowerThirdFullWidth ? "full" : "follow"}
-              onChange={(e) => {
-                setSettings({
-                  ...settings,
-                  lowerThirdFullWidth: e.target.value === "full",
-                });
-
-                setValidation(null);
-              }}
-            >
-              <option value="follow">Follow focused item (slides)</option>
-              <option value="full">Full width, fixed left</option>
-            </select>
-          </label>
-        </div>
-        <p className="muted">
-          Applies to the next-items promo video (Generate / live remote stream),
-          not channel Now/Mid/Next overlays.
-        </p>
-      </section>
-
-      <section>
-        <h2>Channel graphics</h2>
-        <div className="settings-grid">
-          <label>
-            Overlay image
-            <select
-              value={settings.graphicsImageSource ?? "artwork"}
-              onChange={(e) => {
-                setSettings({
-                  ...settings,
-                  graphicsImageSource: e.target.value as GraphicsImageSource,
-                });
-
-                setValidation(null);
-              }}
-            >
-              {GRAPHICS_IMAGE_SOURCES.map((src) => (
-                <option key={src} value={src}>
-                  {GRAPHICS_IMAGE_SOURCE_LABELS[src]}
-                </option>
-              ))}
-            </select>
-          </label>
-          {field(
-            "graphicsBarHeightPercent",
-            "Overlay bar height (% of frame)",
-            "number",
-          )}
-          {field("graphicsFadeSeconds", "Fade in/out (seconds)", "number")}
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={settings.graphicsNowEnabled ?? true}
-              onChange={(e) => {
-                setSettings({
-                  ...settings,
-                  graphicsNowEnabled: e.target.checked,
-                });
-
-                setValidation(null);
-              }}
-            />
-            Now bumper (after start)
-          </label>
-          {field("graphicsNowDelaySeconds", "Now delay (seconds)", "number")}
-          {field(
-            "graphicsNowDurationSeconds",
-            "Now duration (seconds)",
-            "number",
-          )}
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={settings.graphicsMidEnabled ?? true}
-              onChange={(e) => {
-                setSettings({
-                  ...settings,
-                  graphicsMidEnabled: e.target.checked,
-                });
-
-                setValidation(null);
-              }}
-            />
-            Mid sequence (Now → fade → Next)
-          </label>
-          {field(
-            "graphicsMidStartPercent",
-            "Mid start (% of content length)",
-            "number",
-          )}
-          {field(
-            "graphicsMidDurationSeconds",
-            "Mid bumper duration each (seconds)",
-            "number",
-          )}
-          <label className="checkbox-row">
-            <input
-              type="checkbox"
-              checked={settings.graphicsNextEnabled ?? true}
-              onChange={(e) => {
-                setSettings({
-                  ...settings,
-                  graphicsNextEnabled: e.target.checked,
-                });
-
-                setValidation(null);
-              }}
-            />
-            Next bumper (before end)
-          </label>
-          {field(
-            "graphicsNextBeforeEndSeconds",
-            "Next before-end (seconds)",
-            "number",
-          )}
-          {field(
-            "graphicsNextDurationSeconds",
-            "Next duration (seconds)",
-            "number",
-          )}
-        </div>
-        <p className="muted">
-          Channel overlays use ErsatzTV&apos;s graphics engine with{" "}
-          <strong>fade in/out</strong> via opacity expressions. Mid deploys two
-          templates that reuse the Now/Next images: Now plays first, fades out,
-          then Next fades in. Set <strong>ErsatzTV config path</strong> and use{" "}
-          <strong>Push Graphics</strong> on the Channels page to deploy. Use
-          per-channel <strong>Graphics</strong> On/Off, or{" "}
-          <strong>Remove Graphics</strong> to clear all overlays.
-        </p>
-      </section>
-
-      <section>
-        <h2>Audio</h2>
-        <div className="settings-grid">
-          <label>
-            Original item volume
-            <div className="range-row">
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={settings.sourceAudioVolume ?? 0}
-                onChange={(e) => {
-                  setSettings({
-                    ...settings,
-                    sourceAudioVolume: Number(e.target.value),
-                  });
-
-                  setValidation(null);
-                }}
-              />
-              <span className="range-value">
-                {typeof settings.sourceAudioVolume === "undefined" ||
-                settings.sourceAudioVolume <= 0
-                  ? "Skip"
-                  : `${settings.sourceAudioVolume}%`}
-              </span>
-            </div>
-          </label>
-          {(settings.sourceAudioVolume ?? 0) > 0 && (
-            <label>
-              Play original audio after voice-over
-              <select
-                value={settings.sourceAudioAfterVoice ? "true" : "false"}
-                onChange={(e) => {
-                  setSettings({
-                    ...settings,
-                    sourceAudioAfterVoice: e.target.value === "true",
-                  });
-
-                  setValidation(null);
-                }}
-              >
-                <option value="true">On — mute until VO ends</option>
-                <option value="false">Off — mix under VO</option>
-              </select>
-            </label>
-          )}
-        </div>
-      </section>
-
-      <section>
-        <h2>Voice</h2>
-        <div className="settings-grid">
-          <label>
-            Enable voice-over
-            <select
-              value={settings.voiceEnabled ? "true" : "false"}
-              onChange={(e) => {
-                setSettings({
-                  ...settings,
-                  voiceEnabled: e.target.value === "true",
-                });
-
-                setValidation(null);
-              }}
-            >
-              <option value="true">On</option>
-              <option value="false">Off</option>
-            </select>
-          </label>
-          {settings.voiceEnabled && (
-            <label>
-              Auto VO prewarm
-              <select
-                value={settings.voPrewarmMode ?? "sessions"}
-                onChange={(e) => {
-                  setSettings({
-                    ...settings,
-                    voPrewarmMode: e.target.value as VoPrewarmMode,
-                  });
-
-                  setValidation(null);
-                }}
-              >
-                {VO_PREWARM_MODES.map((mode) => (
-                  <option key={mode} value={mode}>
-                    {VO_PREWARM_MODE_LABELS[mode]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
-
-        {settings.voiceEnabled && (
-          <div className="settings-grid">
-            <label>
-              Voice provider
-              <select
-                value={settings.voiceProvider}
-                onChange={(e) => {
-                  setSettings({
-                    ...settings,
-                    voiceProvider: e.target.value as VoiceProvider,
-                  });
-
-                  setValidation(null);
-                }}
-              >
-                {VOICE_PROVIDERS.map((provider) => (
-                  <option key={provider} value={provider}>
-                    {VOICE_PROVIDER_LABELS[provider]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Show voice detail
-              <select
-                value={settings.showVoiceDetail}
-                onChange={(e) => {
-                  setSettings({
-                    ...settings,
-                    showVoiceDetail: e.target.value as ShowVoiceDetail,
-                  });
-
-                  setValidation(null);
-                }}
-              >
-                {SHOW_VOICE_DETAILS.map((mode) => (
-                  <option key={mode} value={mode}>
-                    {SHOW_VOICE_DETAIL_LABELS[mode]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {field("voicePauseMs", "Cue→title pause (ms)", "number")}
-            {field("ttsTimeoutMs", "TTS timeout (ms)", "number")}
-          </div>
-        )}
-
-        {settings.voiceEnabled && usesPiper(settings.voiceProvider) && (
+    <div className={cn("space-y-6", dirty || saveError ? " pb-24" : "")}>
+      <PageHeader
+        title="Settings"
+        description={
           <>
-            <div className="settings-sub-section">
-              <h3>Piper / Wyoming</h3>
-              <p className="muted">
-                Used when provider is Auto or Piper. Leave language overrides
-                empty to use the defaults above.
-              </p>
-              <div className="settings-grid">
-                {field("piperUrl", "Piper URL")}
-                {field("piperVoice", "Default Piper voice")}
-                {field("piperSpeaker", "Default Piper speaker (optional)")}
-              </div>
-            </div>
-            <div className="settings-sub-section">
-              <h3 style={{ fontSize: 15 }}>Language overrides</h3>
-              <div className="settings-grid">
-                {CHANNEL_LANGUAGES.map((lang) => (
-                  <div key={lang.code} className="settings-lang-override">
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {lang.label} ({lang.code})
-                    </div>
-                    <label>
-                      Voice
-                      <input
-                        type="text"
-                        value={settings.piperVoiceByLanguage[lang.code] ?? ""}
-                        placeholder={settings.piperVoice || "default"}
-                        onChange={(e) => {
-                          const next = { ...settings.piperVoiceByLanguage };
-                          const value = e.target.value;
-                          if (value.trim()) next[lang.code] = value;
-                          else delete next[lang.code];
-
-                          setSettings({
-                            ...settings,
-                            piperVoiceByLanguage: next,
-                          });
-
-                          setValidation(null);
-                        }}
-                      />
-                    </label>
-                    <label>
-                      Speaker
-                      <input
-                        type="text"
-                        value={settings.piperSpeakerByLanguage[lang.code] ?? ""}
-                        placeholder={settings.piperSpeaker || "default"}
-                        onChange={(e) => {
-                          const next = { ...settings.piperSpeakerByLanguage };
-                          const value = e.target.value;
-                          if (value.trim()) next[lang.code] = value;
-                          else delete next[lang.code];
-
-                          setSettings({
-                            ...settings,
-                            piperSpeakerByLanguage: next,
-                          });
-
-                          setValidation(null);
-                        }}
-                      />
-                    </label>
-                  </div>
-                ))}
-              </div>
-            </div>
+            Stored in <code>config/settings.json</code>. Port, cache, config
+            path, log level, and ffmpeg are set via environment only. Leave
+            timezone empty to use <code>TIME_ZONE</code> / <code>TZ</code>.
           </>
-        )}
-      </section>
+        }
+      />
 
-      <div className="row">
-        <button
-          type="button"
-          className="secondary"
-          disabled={saving || validating || resetting}
-          onClick={() => void onValidate()}
-        >
-          {validating ? "Validating…" : "Validate settings"}
-        </button>
-        <button
-          type="button"
-          className="danger"
-          disabled={saving || validating || resetting}
-          title="Rewrite settings.json with built-in defaults"
-          onClick={() => void onReset()}
-        >
-          {resetting ? "Resetting…" : "Reset to defaults"}
-        </button>
-        {message && (
-          <span className={validation && !validation.ok ? "error" : "success"}>
-            {message}
-          </span>
-        )}
-        {error && <span className="error">{error}</span>}
-      </div>
+      <Card>
+        <CardHeader
+          title="ErsatzTV"
+          description="Connection, paths, and how promos are delivered to ErsatzTV."
+        />
+        <CardBody>
+          <div className="settings-grid">
+            {textField("etvUrl", "ErsatzTV URL")}
+            {textField("etvApiKey", "API key (X-Etv-Api-Key)")}
+            {textField("etvDatabase", "ersatztv.sqlite3 path")}
+            {textField("libraryPath", "Library path (local mount)")}
+            {textField("etvPathPrefix", "ErsatzTV path prefix to rewrite")}
+            <Field label="Promo delivery">
+              <SelectField
+                value={settings.promoDeliveryMode ?? "remote-stream"}
+                onValueChange={(value) =>
+                  patch("promoDeliveryMode", value as PromoDeliveryMode)
+                }
+                options={PROMO_DELIVERY_MODES.map((mode) => ({
+                  value: mode,
+                  label: PROMO_DELIVERY_MODE_LABELS[mode],
+                }))}
+              />
+            </Field>
+            {textField(
+              "outputPath",
+              settings.promoDeliveryMode === "file"
+                ? "Output path (this app writes MP4 here)"
+                : "Output path (this app writes YAML here)",
+              { placeholder: "/data/output" },
+            )}
+            {textField(
+              "etvLibraryPath",
+              "ErsatzTV library path (same folder as ETV sees it)",
+              { placeholder: "/media/videos/promos" },
+            )}
+            {settings.promoDeliveryMode !== "file" &&
+              textField(
+                "etvOnDemandBaseUrl",
+                "On-demand base URL (this app, as ETV reaches it)",
+                { placeholder: "http://tv-promo-generator:5174" },
+              )}
+            {textField("regenLeadMinutes", "Regen lead time (minutes)", {
+              type: "number",
+            })}
+            {textField(
+              "timeZone",
+              "Display timezone (IANA, e.g. America/New_York)",
+            )}
+            {textField(
+              "etvConfigPath",
+              "ErsatzTV config path (templates/graphics-elements)",
+              { placeholder: "/root/.local/share/ersatztv" },
+            )}
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {settings.promoDeliveryMode === "file" ? (
+              <>
+                File mode bakes <code>next-items.mp4</code> under Output path
+                and Push registers an Other Videos library at ErsatzTV library
+                path. Generate on Channels (or the scheduler) before Push.
+              </>
+            ) : (
+              <>
+                Remote Stream mode writes <code>next-items.yml</code> under
+                Output path and registers a Remote Streams library. On-demand
+                example: <code>http://tv-promo-generator:5174</code> →{" "}
+                <code>/live/{"{channel}"}/promo.ts</code>.
+              </>
+            )}
+          </p>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Encoding"
+          description="Hardware acceleration, codec, and bitrate for generated promos."
+        />
+        <CardBody>
+          <div className="settings-grid">
+            <Field label="Hardware acceleration">
+              <SelectField
+                value={settings.hardwareAcceleration}
+                onValueChange={(value) =>
+                  patch("hardwareAcceleration", value as HardwareAcceleration)
+                }
+                options={HW.map((h) => ({ value: h, label: h }))}
+              />
+            </Field>
+            <Field label="Video codec">
+              <SelectField
+                value={settings.videoCodec}
+                onValueChange={(value) =>
+                  patch("videoCodec", value as VideoCodec)
+                }
+                options={CODECS.map((c) => ({ value: c, label: c }))}
+              />
+            </Field>
+            {textField("resolution", "Resolution (e.g. 1920x1080)")}
+            {textField("videoBitrate", "Video bitrate (kbps)", {
+              type: "number",
+            })}
+            {textField("audioBitrate", "Audio bitrate (kbps)", {
+              type: "number",
+            })}
+            {textField("videoPreset", "Video preset")}
+            {textField("videoProfile", "Video profile")}
+            {textField("vaapiDevice", "VAAPI device")}
+            <Field label="VAAPI driver">
+              <SelectField
+                value={settings.vaapiDriver}
+                onValueChange={(value) =>
+                  patch("vaapiDriver", value as VaapiDriver)
+                }
+                options={DRIVERS.map((d) => ({ value: d, label: d }))}
+              />
+            </Field>
+            {textField("vaapiDisplay", "VAAPI display")}
+          </div>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Promo video"
+          description="Applies to the next-items promo video, not channel overlays."
+        />
+        <CardBody>
+          <div className="settings-grid">
+            <Field label="Items in promo">
+              <SelectField
+                value={String(settings.promoItemCount ?? 3)}
+                onValueChange={(value) =>
+                  patch("promoItemCount", Number(value) as PromoItemCount)
+                }
+                options={PROMO_ITEM_COUNTS.map((n) => ({
+                  value: String(n),
+                  label: `${n} item${n === 1 ? "" : "s"} (${n * 10}s)`,
+                }))}
+              />
+            </Field>
+            <Field label="Lower-third width">
+              <SelectField
+                value={settings.lowerThirdFullWidth ? "full" : "follow"}
+                onValueChange={(value) =>
+                  patch("lowerThirdFullWidth", value === "full")
+                }
+                options={[
+                  { value: "follow", label: "Follow focused item (slides)" },
+                  { value: "full", label: "Full width, fixed left" },
+                ]}
+              />
+            </Field>
+          </div>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Channel graphics"
+          description="Now/Mid/Next overlays via ErsatzTV graphics. Push from Channels to deploy."
+        />
+        <CardBody>
+          <div className="settings-grid">
+            <Field label="Overlay image">
+              <SelectField
+                value={settings.graphicsImageSource ?? "artwork"}
+                onValueChange={(value) =>
+                  patch("graphicsImageSource", value as GraphicsImageSource)
+                }
+                options={GRAPHICS_IMAGE_SOURCES.map((src) => ({
+                  value: src,
+                  label: GRAPHICS_IMAGE_SOURCE_LABELS[src],
+                }))}
+              />
+            </Field>
+            {textField(
+              "graphicsBarHeightPercent",
+              "Overlay bar height (% of frame)",
+              { type: "number" },
+            )}
+            {textField("graphicsFadeSeconds", "Fade in/out (seconds)", {
+              type: "number",
+            })}
+          </div>
+
+          <div className="mt-2 space-y-0">
+            <SwitchRow
+              label="Now bumper (after start)"
+              checked={settings.graphicsNowEnabled ?? true}
+              onChange={(checked) => patch("graphicsNowEnabled", checked)}
+            />
+            <div className="settings-grid ps-1">
+              {textField("graphicsNowDelaySeconds", "Now delay (seconds)", {
+                type: "number",
+              })}
+              {textField(
+                "graphicsNowDurationSeconds",
+                "Now duration (seconds)",
+                { type: "number" },
+              )}
+            </div>
+
+            <SwitchRow
+              label="Mid sequence (Now → fade → Next)"
+              checked={settings.graphicsMidEnabled ?? true}
+              onChange={(checked) => patch("graphicsMidEnabled", checked)}
+            />
+            <div className="settings-grid ps-1">
+              {textField(
+                "graphicsMidStartPercent",
+                "Mid start (% of content length)",
+                { type: "number" },
+              )}
+              {textField(
+                "graphicsMidDurationSeconds",
+                "Mid bumper duration each (seconds)",
+                { type: "number" },
+              )}
+            </div>
+
+            <SwitchRow
+              label="Next bumper (before end)"
+              checked={settings.graphicsNextEnabled ?? true}
+              onChange={(checked) => patch("graphicsNextEnabled", checked)}
+            />
+            <div className="settings-grid ps-1">
+              {textField(
+                "graphicsNextBeforeEndSeconds",
+                "Next before-end (seconds)",
+                { type: "number" },
+              )}
+              {textField(
+                "graphicsNextDurationSeconds",
+                "Next duration (seconds)",
+                { type: "number" },
+              )}
+            </div>
+          </div>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Audio"
+          description="How original audio mixes with VO."
+        />
+        <CardBody>
+          <div className="settings-grid">
+            <Field label="Original item volume">
+              <div className="range-row">
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={settings.sourceAudioVolume ?? 0}
+                  onChange={(e) =>
+                    patch("sourceAudioVolume", Number(e.target.value))
+                  }
+                />
+                <span className="range-value">
+                  {typeof settings.sourceAudioVolume === "undefined" ||
+                  settings.sourceAudioVolume <= 0
+                    ? "Skip"
+                    : `${settings.sourceAudioVolume}%`}
+                </span>
+              </div>
+            </Field>
+            {(settings.sourceAudioVolume ?? 0) > 0 && (
+              <Field label="Play original audio after voice-over">
+                <SelectField
+                  value={settings.sourceAudioAfterVoice ? "true" : "false"}
+                  onValueChange={(value) =>
+                    patch("sourceAudioAfterVoice", value === "true")
+                  }
+                  options={[
+                    { value: "true", label: "On — mute until VO ends" },
+                    { value: "false", label: "Off — mix under VO" },
+                  ]}
+                />
+              </Field>
+            )}
+          </div>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Voice"
+          description="Voice-over generation and Piper language overrides."
+        />
+        <CardBody>
+          <SwitchRow
+            label="Enable voice-over"
+            checked={settings.voiceEnabled}
+            onChange={(checked) => patch("voiceEnabled", checked)}
+          />
+
+          {settings.voiceEnabled ? (
+            <>
+              <div className="settings-grid">
+                <Field label="Auto VO prewarm">
+                  <SelectField
+                    value={settings.voPrewarmMode ?? "sessions"}
+                    onValueChange={(value) =>
+                      patch("voPrewarmMode", value as VoPrewarmMode)
+                    }
+                    options={VO_PREWARM_MODES.map((mode) => ({
+                      value: mode,
+                      label: VO_PREWARM_MODE_LABELS[mode],
+                    }))}
+                  />
+                </Field>
+                <Field label="Voice provider">
+                  <SelectField
+                    value={settings.voiceProvider}
+                    onValueChange={(value) =>
+                      patch("voiceProvider", value as VoiceProvider)
+                    }
+                    options={VOICE_PROVIDERS.map((provider) => ({
+                      value: provider,
+                      label: VOICE_PROVIDER_LABELS[provider],
+                    }))}
+                  />
+                </Field>
+                <Field label="Show voice detail">
+                  <SelectField
+                    value={settings.showVoiceDetail}
+                    onValueChange={(value) =>
+                      patch("showVoiceDetail", value as ShowVoiceDetail)
+                    }
+                    options={SHOW_VOICE_DETAILS.map((mode) => ({
+                      value: mode,
+                      label: SHOW_VOICE_DETAIL_LABELS[mode],
+                    }))}
+                  />
+                </Field>
+                {textField("voicePauseMs", "Cue→title pause (ms)", {
+                  type: "number",
+                })}
+                {textField("ttsTimeoutMs", "TTS timeout (ms)", {
+                  type: "number",
+                })}
+              </div>
+
+              {usesPiper(settings.voiceProvider) ? (
+                <div className="mt-4 space-y-4">
+                  <div>
+                    <h3 className="mb-1 text-sm font-semibold">
+                      Piper / Wyoming
+                    </h3>
+                    <p className="mb-3 text-xs text-muted-foreground">
+                      Used when provider is Auto or Piper. Leave language
+                      overrides empty to use the defaults above.
+                    </p>
+                    <div className="settings-grid">
+                      {textField("piperUrl", "Piper URL")}
+                      {textField("piperVoice", "Default Piper voice")}
+                      {textField(
+                        "piperSpeaker",
+                        "Default Piper speaker (optional)",
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="mb-3 text-sm font-semibold">
+                      Language overrides
+                    </h3>
+                    <div className="settings-grid">
+                      {CHANNEL_LANGUAGES.map((lang) => (
+                        <div
+                          key={lang.code}
+                          className="rounded-lg border border-border bg-secondary/60 p-3"
+                        >
+                          <div className="mb-2 text-xs text-muted-foreground">
+                            {lang.label} ({lang.code})
+                          </div>
+                          <Field label="Voice">
+                            <Input
+                              value={
+                                settings.piperVoiceByLanguage[lang.code] ?? ""
+                              }
+                              placeholder={settings.piperVoice || "default"}
+                              onChange={(e) => {
+                                const next = {
+                                  ...settings.piperVoiceByLanguage,
+                                };
+
+                                const value = e.target.value;
+                                if (value.trim()) next[lang.code] = value;
+                                else delete next[lang.code];
+
+                                patch("piperVoiceByLanguage", next);
+                              }}
+                            />
+                          </Field>
+                          <Field label="Speaker" className="mb-0">
+                            <Input
+                              value={
+                                settings.piperSpeakerByLanguage[lang.code] ?? ""
+                              }
+                              placeholder={settings.piperSpeaker || "default"}
+                              onChange={(e) => {
+                                const next = {
+                                  ...settings.piperSpeakerByLanguage,
+                                };
+
+                                const value = e.target.value;
+                                if (value.trim()) next[lang.code] = value;
+                                else delete next[lang.code];
+
+                                patch("piperSpeakerByLanguage", next);
+                              }}
+                            />
+                          </Field>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </>
+          ) : null}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader title="Actions" />
+        <CardBody>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="secondary"
+              loading={validating}
+              disabled={saving || resetting}
+              onClick={() => void onValidate()}
+            >
+              Validate settings
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              loading={resetting}
+              disabled={saving || validating}
+              title="Rewrite settings.json with built-in defaults"
+              onClick={() => void onReset()}
+            >
+              Reset to defaults
+            </Button>
+            {message ? (
+              <span
+                className={
+                  validation && !validation.ok
+                    ? "text-sm text-destructive"
+                    : "text-sm text-success"
+                }
+              >
+                {message}
+              </span>
+            ) : null}
+            {error ? (
+              <span className="text-sm text-destructive">{error}</span>
+            ) : null}
+          </div>
+
+          {validation ? (
+            <div className="mt-4">
+              <h3 className="mb-2 text-sm font-semibold">
+                Validation {validation.ok ? "passed" : "failed"}
+              </h3>
+              <ul className="item-list">
+                {validation.checks.map((c) => (
+                  <li key={c.id} className={c.ok ? "success" : "error"}>
+                    <strong>{c.label}</strong>: {c.message}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </CardBody>
+      </Card>
 
       <FloatingDirtyBar
         dirty={dirty}
@@ -777,19 +719,6 @@ export function SettingsPage() {
         onDiscard={discard}
         onClearError={() => setSaveError(null)}
       />
-
-      {validation && (
-        <section>
-          <h3>Validation {validation.ok ? "passed" : "failed"}</h3>
-          <ul className="item-list">
-            {validation.checks.map((c) => (
-              <li key={c.id} className={c.ok ? "success" : "error"}>
-                <strong>{c.label}</strong>: {c.message}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </form>
+    </div>
   );
 }
